@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/ui">
+        <file>images/SurfaceCrack.bmp</file>
+        <file>images/EmbeddedCrack.bmp</file>
+    </qresource>
+</RCC>

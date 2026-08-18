@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>800</width>
+    <height>600</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Fatigue Crack Propagation Calculation</string>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">QMainWindow {
+    background-color: #e0e0e0;
+}</string>
+  </property>
+  <widget class="QWidget" name="centralwidget"/>
+  <widget class="QMenuBar" name="menubar">
+   <property name="geometry">
+    <rect>
+     <x>0</x>
+     <y>0</y>
+     <width>800</width>
+     <height>23</height>
+    </rect>
+   </property>
+   <widget class="QMenu" name="menuFile">
+    <property name="title">
+     <string>File</string>
+    </property>
+    <addaction name="actionExit"/>
+   </widget>
+   <widget class="QMenu" name="menuPlates">
+    <property name="title">
+     <string>Plates</string>
+    </property>
+    <addaction name="actionSemiEllipticalSurfaceCrack"/>
+    <addaction name="actionEmbeddedEllipticalCrack"/>
+   </widget>
+   <addaction name="menuFile"/>
+   <addaction name="menuPlates"/>
+  </widget>
+  <widget class="QStatusBar" name="statusbar"/>
+  <action name="actionExit">
+   <property name="text">
+    <string>Exit</string>
+   </property>
+  </action>
+  <action name="actionSemiEllipticalSurfaceCrack">
+   <property name="text">
+    <string>SemiEllpiticalSurfaceCrack</string>
+   </property>
+  </action>
+  <action name="actionEmbeddedEllipticalCrack">
+   <property name="text">
+    <string>EmbeddedEllipticalCrack</string>
+   </property>
+  </action>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

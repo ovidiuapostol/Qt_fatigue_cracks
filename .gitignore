@@ -1,0 +1,78 @@
+################################################################################
+# Qt / CMake Project Ignore Rules
+# Author: Ovidiu Apostol
+#
+# Description:
+#    Ignore all build artifacts, generated Qt files, temporary files, and
+#    editor/IDE caches for the fatigue_cracks project.
+################################################################################
+
+# Build directories
+build/
+build-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+CTestTestfile.cmake
+cmake_install.cmake
+
+# Qt Creator user-specific files
+*.pro.user
+*.pro.user.*
+*.qbs.user
+*.qbs.user.*
+*.creator.user
+*.creator.user.*
+*.autosave
+
+# Generated Qt files
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+
+# Compiled object files
+*.o
+*.obj
+*.lo
+*.la
+*.slo
+
+# Compiled binaries
+*.exe
+*.dll
+*.so
+*.dylib
+*.app
+bin/
+obj/
+
+# Temporary files
+*.tmp
+*.log
+*.bak
+*.swp
+*.swo
+
+# Editor files
+*~
+*.kate-swp
+*.vscode
+.vscode/
+
+# Python cache (if used later)
+__pycache__/
+*.pyc
+
+# QNX Momentics (if later integrated)
+*.idb
+*.dbg
+*.sym
+*.lst
+
+# Ignore generated documentation
+docs/html/
+docs/latex/
+
+################################################################################
+# End of file
+################################################################################
