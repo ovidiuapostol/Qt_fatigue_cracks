@@ -24,7 +24,7 @@
  *    - Embedded crack propagation routines will be added in a future update.
  *
  * License:
- *    Private engineering tool — not intended for external distribution.
+ *    Private — not intended for external distribution.
  ***************************************************************************************/
 
 #include "embeddedellipticalcrackdialog.h"

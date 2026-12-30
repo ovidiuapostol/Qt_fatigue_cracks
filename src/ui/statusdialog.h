@@ -62,7 +62,6 @@ public:
 
     void setTransition(bool occured, long int cycle);
 
-
     // Update displayed numerical values (cycle count, crack dimensions, stress intensity factor)
     void updateValues(long cycle,
                       double a,

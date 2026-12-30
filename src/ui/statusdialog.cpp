@@ -77,6 +77,7 @@ StatusDialog::~StatusDialog()
     delete ui;
 }
 
+
 /****************************************************************************************
 * setCrack
 * Assigns the crack object that this dialog monitors. Also updates the window title

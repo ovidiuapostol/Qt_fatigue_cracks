@@ -24,7 +24,7 @@
  *    - Implementation logic is provided in SemiEllipticalSurfaceCrackDialog.cpp.
  *
  * License:
- *    Private engineering tool — not intended for external distribution.
+ *    Private — not intended for external distribution.
  ***************************************************************************************/
 
 #ifndef SEMIELLIPTICALSURFACECRACKDIALOG_H

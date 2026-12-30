@@ -17,7 +17,7 @@
  *    - This file contains only interaction logic and value extraction.
  *
  * License:
- *    Private engineering tool — not intended for external distribution.
+ *    Private — not intended for external distribution.
  ***************************************************************************************/
 
 #include "semiellipticalsurfacecrackdialog.h"

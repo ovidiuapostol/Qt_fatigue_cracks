@@ -1,5 +1,50 @@
+/***************************************************************************************
+ * File: PEmbeddedCrack.cpp
+ * Author: Ovidiu Apostol
+ *
+ * Description:
+ *    Implementation of the embedded elliptical fatigue crack model.
+ *
+ *    PEmbeddedCrack represents an elliptical crack located entirely inside
+ *    a plate and implements the geometry-dependent calculations required
+ *    for fatigue crack propagation under cyclic loading.
+ *
+ *    The implementation includes:
+ *       - Plate geometry and ligament management.
+ *       - Initialization of the current crack geometry.
+ *       - Verification of membrane and bending loading conditions.
+ *       - Calculation of geometry-dependent stress-intensity correction factors.
+ *       - Incremental crack propagation using Paris' law.
+ *       - Detection of the embedded-to-surface transition.
+ *
+ *    Crack propagation is performed in increments of 100 loading cycles.
+ *    Each step updates the crack dimensions, stress-intensity factors,
+ *    accumulated cycle count and remaining ligament.
+ *
+ *    When the ligament reaches zero, propagateStep() reports SurfaceReached.
+ *    PCrackSimulation is responsible for creating the corresponding surface
+ *    crack and continuing the simulation with the new geometry.
+ *
+ * Notes:
+ *    - Common material properties, loading parameters and stress-intensity
+ *      calculations are inherited from PFatigueCrack.
+ *    - Geometry-dependent correction factors are implemented in this class.
+ *    - The complete propagation loop is managed by PCrackSimulation.
+ *    - PEmbeddedCrack does not create or own the transitioned surface crack.
+ *
+ * License:
+ *    Private — not intended for external distribution.
+ ***************************************************************************************/
 #include "pembeddedcrack.h"
 
+/****************************************************************************************
+ * PEmbeddedCrack::PEmbeddedCrack
+ *
+ * Default constructor.
+ *
+ * Initializes the inherited fatigue crack properties and sets the initial
+ * ligament to zero.
+ ****************************************************************************************/
 PEmbeddedCrack::PEmbeddedCrack() : PFatigueCrack(), ligament(0.0)
 {
 
@@ -8,7 +53,23 @@ PEmbeddedCrack::~PEmbeddedCrack()
 {
 }
 
-// Copy constructor
+/****************************************************************************************
+ * PEmbeddedCrack::PEmbeddedCrack(const PEmbeddedCrack&)
+ *
+ * Creates a copy of an existing embedded crack.
+ *
+ * Copies:
+ *    - Initial crack dimensions.
+ *    - Material properties and loading conditions.
+ *    - Critical crack dimensions and fracture parameters.
+ *    - Current propagation state.
+ *    - Plate geometry and ligament.
+ *
+ * The output file is reopened using the source crack's output filename.
+ *
+ * Note:
+ *    The output stream itself is not copied.
+ ****************************************************************************************/
 PEmbeddedCrack::PEmbeddedCrack(const PEmbeddedCrack& crack)
 {
     // Copy base crack geometry and parameters
@@ -31,7 +92,19 @@ PEmbeddedCrack::PEmbeddedCrack(const PEmbeddedCrack& crack)
     ligament = crack.Get_ligament();
 }
 
-// Assignment operator
+/****************************************************************************************
+ * PEmbeddedCrack::operator=
+ *
+ * Assigns the properties of another embedded crack to this object.
+ *
+ * Copies the crack geometry, material properties, loading conditions,
+ * critical values, current propagation state and plate dimensions.
+ *
+ * The existing output file is closed and reopened using the filename
+ * associated with the source crack.
+ *
+ * Self-assignment is ignored.
+ ****************************************************************************************/
 PEmbeddedCrack& PEmbeddedCrack::operator=(const PEmbeddedCrack& crack)
 {
     if (this != &crack)
@@ -56,9 +129,17 @@ PEmbeddedCrack& PEmbeddedCrack::operator=(const PEmbeddedCrack& crack)
     return *this;
 }
 
-//////////////////////////////////////////////////////////////////////
-// Plate geometry accessors
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * Plate geometry accessors
+ *
+ * Set and retrieve the plate thickness (B), plate width (W) and ligament.
+ *
+ * The ligament represents the remaining material between the embedded crack
+ * boundary and the nearest plate surface.
+ *
+ * These values describe the configured geometry. The evolving ligament during
+ * propagation is maintained separately in current_value.pi.
+ ****************************************************************************************/
 
 void PEmbeddedCrack::Set_plate_thicknes(double value)
 {
@@ -90,10 +171,36 @@ double PEmbeddedCrack::Get_ligament() const
     return ligament;
 }
 
+/****************************************************************************************
+ * PEmbeddedCrack::Bprime
+ *
+ * Calculates the effective thickness used by the embedded crack correction factors.
+ *
+ * The effective thickness is defined as:
+ *
+ *    B' = a + 2 * ligament
+ *
+ * where:
+ *    a        - Initial crack dimension.
+ *    ligament - Configured ligament.
+ ****************************************************************************************/
 double PEmbeddedCrack::Bprime()
 {
     return a + 2*ligament;
 }
+
+/****************************************************************************************
+ * PEmbeddedCrack::initializeCurrentGeometry
+ *
+ * Initializes the current propagation geometry from the configured crack dimensions.
+ *
+ * Sets:
+ *    - current_value.ai to the initial crack dimension a.
+ *    - current_value.ci to the initial crack dimension c.
+ *    - current_value.pi to the initial ligament.
+ *
+ * The accumulated cycle count is initialized by PCrackSimulation.
+ ****************************************************************************************/
 void PEmbeddedCrack::initializeCurrentGeometry()
 {
     current_value.ai = Get_axis_a();
@@ -101,9 +208,18 @@ void PEmbeddedCrack::initializeCurrentGeometry()
     current_value.pi = Get_ligament();
 }
 
-//////////////////////////////////////////////////////////////////////
-// check the loading conditions for wich the propagation is computed for the embedded crack
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * PEmbeddedCrack::TestBendingConditions
+ *
+ * Checks whether the embedded crack geometry satisfies the applicability
+ * conditions for bending loading.
+ *
+ * The condition is evaluated using the elliptical crack aspect ratio:
+ *
+ *    0 <= a / (2c) <= 0.5
+ *
+ * Returns true when the condition is satisfied.
+ ****************************************************************************************/
 // Check bending loading validity conditions
 bool PEmbeddedCrack::TestBendingConditions()
 {
@@ -113,7 +229,21 @@ bool PEmbeddedCrack::TestBendingConditions()
     bending = (ratio_ac >= 0.0) && (ratio_ac <= 0.5);
     return bending;
 }
-// Check membrane loading validity conditions
+/****************************************************************************************
+ * PEmbeddedCrack::TestMembraneConditions
+ *
+ * Checks whether the embedded crack geometry satisfies the applicability
+ * conditions for membrane loading.
+ *
+ * The evaluation considers:
+ *    - The elliptical crack aspect ratio a / (2c).
+ *    - The crack dimension relative to plate width c / W.
+ *    - The crack dimension relative to plate thickness a / (2B).
+ *
+ * The thickness-related limit depends on the crack aspect ratio.
+ *
+ * Returns true only when all applicable conditions are satisfied.
+ ****************************************************************************************/
 bool PEmbeddedCrack::TestMembraneConditions()
 {
     bool membrane = false;
@@ -143,30 +273,7 @@ bool PEmbeddedCrack::TestMembraneConditions()
     membrane = membrane1 && membrane2 && membrane3;
     return membrane;
 }
-#if 0
-CrackPropCond PEmbeddedCrack::TestEmbeddedCrackPropConditions()
-{
-    const bool bending  = TestBendingConditions();
-    const bool membrane = TestMembraneConditions();
 
-    CrackPropCond conditions = CrackPropCond::NoConditions;
-
-    if (bending && membrane)
-    {
-        conditions = CrackPropCond::BendingMembrane;
-    }
-    else if (bending)
-    {
-        conditions = CrackPropCond::Bending;
-    }
-    else if (membrane)
-    {
-        conditions = CrackPropCond::Membrane;
-    }
-
-    return conditions;
-}
-#endif
 /****************************************************************************************
  * PEmbeddedCrack::TestConditii()
  *
@@ -203,9 +310,19 @@ CrackPropCond PEmbeddedCrack::TestConditii(double a, double c, double W, double 
     return conditions;
 }
 
-//////////////////////////////////////////////////////////////////////
-// Stress intensity factor components (M1, M2, M3, g, fteta, fw, Mm)
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * Geometry-dependent stress-intensity correction factors
+ *
+ * Implements the correction functions required for embedded elliptical cracks.
+ *
+ * The functions M1, M2, M3, g, fteta and fw describe different geometrical
+ * contributions to the stress-intensity calculation.
+ *
+ * Mm combines these contributions into the membrane loading correction factor.
+ *
+ * The calculations depend on crack dimensions, plate geometry and, where
+ * applicable, the evaluated direction along the crack front.
+ ****************************************************************************************/
 
 double PEmbeddedCrack::M1(double a, double c)
 {
@@ -250,7 +367,20 @@ double PEmbeddedCrack::fw(double a, double c, double W, double B)
 {
    return sqrt((1/cos(M_PI*c/2.0/W*sqrt(a/Bprime()))));
 }
-
+/****************************************************************************************
+ * PEmbeddedCrack::Mm
+ *
+ * Calculates the geometry correction factor for membrane loading.
+ *
+ * Combines:
+ *    - M1, M2 and M3 coefficients.
+ *    - The effective thickness B'.
+ *    - The geometrical correction g.
+ *    - The crack-front correction fteta.
+ *    - The finite-width correction fw.
+ *
+ * The result is used by the inherited stress-intensity calculations.
+ ****************************************************************************************/
 double PEmbeddedCrack::Mm(double a, double c, double W, double B, const char direction)
 {
     double m1 = M1(a, c);
@@ -262,7 +392,17 @@ double PEmbeddedCrack::Mm(double a, double c, double W, double B, const char dir
 
     return (m1 + m2 * a * a / (Bprime() * Bprime()) + m3 * pow(a, 4) / pow(Bprime(), 4)) * k * ft * f;
 }
-
+/****************************************************************************************
+ * PEmbeddedCrack::Mb
+ *
+ * Calculates the geometry correction factor for bending loading.
+ *
+ * Selects the coefficients A1, A2, A3 and A4 according to the ligament-to-thickness
+ * ratio and the relative crack dimension.
+ *
+ * The resulting correction factor depends on the ligament, crack dimension
+ * and plate thickness.
+ ****************************************************************************************/
 double PEmbeddedCrack::Mb(double a, double c, double B, double W, const char direction)
 {
     double A1, A2, A3, A4;
@@ -289,48 +429,19 @@ double PEmbeddedCrack::Mb(double a, double c, double B, double W, const char dir
     };
     return (A1+A2*ligament/B+A3*a/2.0/B+A4*ligament*a/2.0/B/B);
 }
-CrackPropCond PEmbeddedCrack::MembranePropagation()
-{
-#if 0
-    Ka=deltatm*Mm_f_i(ci,ai,W,B,pi,'a')*sqrt(M_PI*ai)/fi(ai,ci);
-    KaMax=tensmmax*Mm_f_i(ci,ai,W,B,pi,'a')*sqrt(M_PI*ai)/fi(ai,ci);
-    Kc=deltatm*Mm_f_i(ci,ai,W,B,pi,'c')*sqrt(M_PI*ai)/fi(ai,ci);
-    KcMax=tensmmax*Mm_f_i(ci,ai,W,B,pi,'c')*sqrt(M_PI*ai)/fi(ai,ci);
-    if((deltakth > Ka) || (deltakth > Kc))
-        return -1;  // solicitarile sunt prea mici
 
-    if(Ka > deltakth/ro)
-        Kaeff = Ka;
-    else
-        Kaeff = (Ka-deltakth)/(1-ro);
-    if(Kc > deltakth/ro)
-        Kceff = Kc;
-    else
-        Kceff = (Kc-deltakth)/(1-ro);
-
-
-
-    //  Kaeff = Ka - deltakth;
-    //  Kceff = Kc - deltakth;
-    da = const_c*pow(Kaeff,const_m);
-    dc = const_c*pow(Kceff,const_m);
-    graf.abs = NrCicl;
-    graf.ord = ai/grosplaca;
-#endif
-    return CrackPropCond::NoConditions;
-}
-CrackPropCond PEmbeddedCrack::BendingPropagation()
-{
-
-}
-CrackPropCond PEmbeddedCrack::MembraneAndBendingPropagation()
-{
-
-}
-
-//////////////////////////////////////////////////////////////////////
-// H1, H2, H, G1, G2 correction factors
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * Additional bending correction factors
+ *
+ * Implements the H1, H2, H, G1 and G2 functions used in the geometry-dependent
+ * stress-intensity calculations.
+ *
+ * The correction factors depend on the elliptical crack aspect ratio and
+ * the crack dimensions relative to the plate thickness.
+ *
+ * H selects the appropriate correction according to the evaluated direction
+ * along the crack front.
+ ****************************************************************************************/
 
 double PEmbeddedCrack::H1(double a, double c, double B)
 {
@@ -375,21 +486,34 @@ double PEmbeddedCrack::H(double a, double c, double B, const char direction)
 }
 
 
-//////////////////////////////////////////////////////////////////////
-// Crack propagation loop
-//////////////////////////////////////////////////////////////////////
 /****************************************************************************************
- * PEmbeddedCrack::propagateStep()
+ * PEmbeddedCrack::propagateStep
  *
- * Performs one propagation increment of 100 loading cycles for an embedded
- * elliptical crack.
+ * Performs one fatigue crack propagation increment of 100 loading cycles.
  *
- * The function evaluates the applicable loading conditions, calculates
- * stress intensity factors and crack growth increments, and updates the
- * current crack dimensions and remaining ligament.
+ * Calculation sequence:
+ *    1. Determine the applicable membrane and bending loading conditions.
+ *    2. Calculate stress-intensity factor ranges for both crack directions.
+ *    3. Calculate the maximum stress-intensity factors.
+ *    4. Check whether the propagation threshold is exceeded.
+ *    5. Calculate effective stress-intensity factors.
+ *    6. Determine crack growth increments using Paris' law.
+ *    7. Update crack dimensions, accumulated cycles and remaining ligament.
+ *    8. Check transition and termination conditions.
  *
- * If the ligament reaches zero, the function reports SurfaceReached.
- * The transition itself is managed by PCrackSimulation.
+ * Possible results:
+ *    Continue                  - Propagation may continue.
+ *    InvalidConditions         - Geometry is outside the supported conditions.
+ *    StressTooSmall            - Stress-intensity range is below the threshold.
+ *    SurfaceReached            - The embedded crack has reached the plate surface.
+ *    UnstablePropagation       - Critical fracture toughness has been reached.
+ *    CriticalDimensionsReached - Admissible crack dimensions have been reached.
+ *
+ * Notes:
+ *    - This method performs only one propagation increment.
+ *    - The complete simulation loop is managed by PCrackSimulation.
+ *    - SurfaceReached does not create a new crack object.
+ *    - The geometry transition is performed by PCrackSimulation.
  ****************************************************************************************/
 PropagationStepResult PEmbeddedCrack::propagateStep()
 {
@@ -477,102 +601,4 @@ PropagationStepResult PEmbeddedCrack::propagateStep()
 
         return result;
     }
-}
-void PEmbeddedCrack::propagate()
-{
-    double delta_KTh = DeltaKTh();
-    CrackPropCond conditions;
-    // Initialize current crack state
-    current_value.ai      = Get_axis_a();
-    current_value.ci      = Get_axis_c();
-    current_value.pi      = Get_ligament();
-    current_value.NrCycle = 0;
-
-    state         = SimulationState::Running;
-    stopRequested = false;
-
-    // Check output file validity
-    if (!output_file)
-    {
-        output_file.close();
-        endReason = EndReason::FileError;
-        return;
-    }
-
-    double Ka, Kc, KaMax, KcMax;
-
-    do
-    {
-        if (stopRequested.load())
-        {
-            endReason = EndReason::UserCanceled;
-            break;
-        }
-
-        // Check validity conditions
-        conditions = TestConditii(current_value.ai, current_value.ci, W, B);
-        if (CrackPropCond::NoConditions == TestConditii(current_value.ai, current_value.ci, W, B))
-        {
-            output_file.close();
-            endReason = EndReason::InvalidConditions;
-            break;
-        }
-
-        // Compute stress intensity factors
-        Ka    = DeltaK(current_value.ai, current_value.ci, B, W, 'a',conditions);
-        KaMax = DeltaKmax(current_value.ai, current_value.ci, B, W, 'a',conditions);
-
-        Kc    = DeltaK(current_value.ai, current_value.ci, B, W, 'c',conditions);
-        KcMax = DeltaKmax(current_value.ai, current_value.ci, B, W, 'c',conditions);
-
-        // Check propagation threshold
-        if ((delta_KTh > Ka) || (delta_KTh > Kc))
-        {
-            output_file.close();
-            endReason = EndReason::StressToSmall;
-            break;
-        }
-
-        // Effective stress intensity factors
-        double Kaeff = Keff(Ka);
-        double Kceff = Keff(Kc);
-
-        // Crack growth increments
-        double da = material.Get_C() * pow(Kaeff, material.Get_M());
-        double dc = material.Get_C() * pow(Kceff, material.Get_M());
-
-        // Update crack dimensions
-        current_value.ai += (da * 100);
-        current_value.ci += (dc * 100);
-        current_value.NrCycle += 100;
-
-        current_value.Kai = KaMax;
-        current_value.Kci = KcMax;
-
-        // Save cycle data
-        current_value.Save(output_file);
-
-        // UI callback
-        if (uiCallback)
-            uiCallback(current_value, state, endReason);
-
-    }
-    while (!(current_value.ai >= Get_critic_value_a() ||
-             current_value.ci >= Get_critic_value_c() ||
-             KcMax >= Get_critic_value_K() ||
-             KaMax >= Get_critic_value_K()));
-
-    output_file.close();
-    state = SimulationState::Finished;
-
-    // Determine final end reason
-    if ((KcMax >= Get_critic_value_K()) || (KaMax >= Get_critic_value_K()))
-        endReason = EndReason::InstablePropagation;
-
-    if ((current_value.ai >= Get_critic_value_a()) ||
-        (current_value.ci >= Get_critic_value_c()))
-        endReason = EndReason::AdmisibleDimmensionReached;
-
-    if (uiCallback)
-        uiCallback(current_value, state, endReason);
 }

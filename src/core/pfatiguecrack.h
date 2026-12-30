@@ -186,7 +186,7 @@ public:
     virtual double Keff(double K);           // effective stress intensity factor
 
     virtual PropagationStepResult propagateStep() = 0;
-    virtual void propagate() = 0;
+ //   virtual void propagate() = 0;
 
 protected:
 

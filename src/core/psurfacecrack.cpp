@@ -3,35 +3,52 @@
  * Author: Ovidiu Apostol
  *
  * Description:
- *    Implementation of the PSurfaceCrack class, representing a semi‑elliptical surface
- *    crack in a finite‑thickness plate. This class derives from PFatigueCrack and
- *    implements all geometry‑dependent mathematical functions required for evaluating
- *    stress intensity factors, correction factors, and crack propagation according to
- *    PD 6493:1991 and related fracture mechanics formulations.
+ *    Implementation of the semi-elliptical surface fatigue crack model.
  *
- * Key Responsibilities:
- *    - Store plate geometry (thickness B and width W).
- *    - Implement validity checks for crack geometry and loading conditions.
- *    - Compute geometry‑specific stress intensity factor components:
- *         M1, M2, M3, g, fteta, fw, Mm, H1, H2, H, G1, G2, Mb.
- *    - Compute ΔK, ΔKmax, ΔK_th, and effective stress intensity factor Keff.
- *    - Execute the full propagation loop for semi‑elliptical surface cracks.
+ *    PSurfaceCrack represents a semi-elliptical crack intersecting the surface
+ *    of a finite-thickness plate.
+ *
+ *    The class implements the geometry-dependent calculations required for
+ *    stress-intensity evaluation and fatigue crack propagation under cyclic loading.
+ *
+ *    The mathematical formulation is based on PD 6493:1991 and related
+ *    fracture-mechanics formulations.
+ *
+ *    The implementation includes:
+ *       - Plate geometry management.
+ *       - Initialization of the current surface crack geometry.
+ *       - Verification of geometrical validity conditions.
+ *       - Calculation of membrane and bending correction factors.
+ *       - Incremental crack propagation using Paris' law.
+ *       - Detection of propagation termination conditions.
+ *
+ *    Each propagation step represents an increment of 100 loading cycles.
+ *    The crack dimensions and accumulated cycle count are updated accordingly.
+ *
+ *    The surface crack model can be used either as the initial crack geometry
+ *    or as the continuation geometry following an embedded-to-surface transition.
  *
  * Notes:
- *    - Surface cracks break the plate surface, unlike embedded cracks which remain
- *      internal. Many correction factors differ between these two geometries.
- *    - Plate dimensions B and W must be set before propagation.
- *    - The propagation loop writes cycle‑by‑cycle crack growth values to the output file.
+ *    - Common material properties, loading parameters and stress-intensity
+ *      calculations are inherited from PFatigueCrack.
+ *    - Geometry-dependent correction factors are implemented in this class.
+ *    - The complete propagation loop is managed by PCrackSimulation.
+ *    - Output file handling, cancellation and UI updates are managed by
+ *      the simulation controller.
+ *    - Plate dimensions B and W must be initialized before propagation.
  *
  * License:
- *    Private engineering tool — not intended for external distribution.
+ *    Private — not intended for external distribution.
  ***************************************************************************************/
 
 #include "psurfacecrack.h"
 
-//////////////////////////////////////////////////////////////////////
-// Construction / Destruction
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * Construction and destruction
+ *
+ * Provides default construction, copying, assignment and destruction of
+ * semi-elliptical surface crack objects.
+ ****************************************************************************************/
 
 // Default constructor
 PSurfaceCrack::PSurfaceCrack()
@@ -43,7 +60,17 @@ PSurfaceCrack::~PSurfaceCrack()
 {
 }
 
-// Copy constructor
+/****************************************************************************************
+ * PSurfaceCrack::PSurfaceCrack(const PSurfaceCrack&)
+ *
+ * Copy constructor.
+ *
+ * Copies crack geometry, material properties, loading conditions, critical values,
+ * current propagation state and plate dimensions.
+ *
+ * Reopens the output file using the source crack's output filename.
+ * The output stream itself is not copied.
+ ****************************************************************************************/
 PSurfaceCrack::PSurfaceCrack(const PSurfaceCrack& crack)
 {
     // Copy base crack geometry and parameters
@@ -65,7 +92,19 @@ PSurfaceCrack::PSurfaceCrack(const PSurfaceCrack& crack)
     W = crack.Get_plate_width();
 }
 
-// Assignment operator
+/****************************************************************************************
+ * PSurfaceCrack::operator=
+ *
+ * Assignment operator.
+ *
+ * Copies crack geometry, material properties, loading conditions, critical values,
+ * current propagation state and plate dimensions.
+ *
+ * Closes the existing output file and reopens it using the source crack's
+ * output filename.
+ *
+ * Self-assignment is ignored.
+ ****************************************************************************************/
 PSurfaceCrack& PSurfaceCrack::operator=(const PSurfaceCrack& crack)
 {
     if (this != &crack)
@@ -89,9 +128,14 @@ PSurfaceCrack& PSurfaceCrack::operator=(const PSurfaceCrack& crack)
     return *this;
 }
 
-//////////////////////////////////////////////////////////////////////
-// Plate geometry accessors
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * Plate geometry accessors
+ *
+ * Set and retrieve the plate thickness (B) and plate width (W).
+ *
+ * These dimensions are used in geometry validity checks and stress-intensity
+ * correction factors.
+ ****************************************************************************************/
 
 void PSurfaceCrack::Set_plate_thicknes(double value)
 {
@@ -112,15 +156,40 @@ double PSurfaceCrack::Get_plate_width() const
 {
     return W;
 }
+/****************************************************************************************
+ * PSurfaceCrack::initializeCurrentGeometry
+ *
+ * Initializes the current propagation geometry using the configured crack dimensions.
+ *
+ * Sets:
+ *    - current_value.ai to the initial crack depth a.
+ *    - current_value.ci to the initial crack dimension c.
+ *    - current_value.pi to std::nullopt, since ligament is not applicable
+ *      to a surface crack.
+ *
+ * The accumulated loading cycle count is initialized by PCrackSimulation.
+ ****************************************************************************************/
 void PSurfaceCrack::initializeCurrentGeometry()
 {
     current_value.ai = Get_axis_a();
     current_value.ci = Get_axis_c();
     current_value.pi = std::nullopt;
 }
-//////////////////////////////////////////////////////////////////////
-// Validity conditions for surface crack geometry
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * PSurfaceCrack::TestSurfaceConditions
+ *
+ * Checks whether the surface crack geometry satisfies the applicability limits
+ * of the implemented stress-intensity correction formulas.
+ *
+ * The evaluation considers:
+ *    - Crack depth relative to crack length (a/c).
+ *    - Crack depth relative to plate thickness (a/B).
+ *    - Crack length relative to plate width (c/W).
+ *
+ * The permissible a/B ratio depends on the crack aspect ratio.
+ *
+ * Returns true when the geometry satisfies all implemented conditions.
+ ****************************************************************************************/
 bool PSurfaceCrack::TestSurfaceConditions(double a, double c, double W, double B)
 {
     double a_over_c_ratio = a / c;
@@ -144,7 +213,17 @@ bool PSurfaceCrack::TestSurfaceConditions(double a, double c, double W, double B
     // Region 2: general case
     return (a_over_B_ratio < second_comparison_coeficient);
 }
-
+/****************************************************************************************
+ * PSurfaceCrack::TestConditii
+ *
+ * Determines the applicable propagation conditions for a surface crack.
+ *
+ * Returns:
+ *    BendingMembrane - The geometry satisfies the implemented validity conditions.
+ *    NoConditions    - The geometry is outside the supported validity limits.
+ *
+ * Both membrane and bending correction factors are available for valid geometries.
+ ****************************************************************************************/
 CrackPropCond PSurfaceCrack::TestConditii(double a, double c, double W, double B)
 {
     CrackPropCond result = CrackPropCond::NoConditions;
@@ -157,9 +236,18 @@ CrackPropCond PSurfaceCrack::TestConditii(double a, double c, double W, double B
     return result;
 }
 
-//////////////////////////////////////////////////////////////////////
-// Stress intensity factor components (M1, M2, M3, g, fteta, fw, Mm)
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * Geometry-dependent membrane correction factors
+ *
+ * Implements the correction functions M1, M2, M3, g, fteta and fw for
+ * semi-elliptical surface cracks.
+ *
+ * These functions account for the crack aspect ratio, relative crack depth,
+ * finite plate width and evaluated position along the crack front.
+ *
+ * Mm combines these contributions into the membrane loading correction factor
+ * used by the inherited stress-intensity calculations.
+ ****************************************************************************************/
 
 double PSurfaceCrack::M1(double a, double c)
 {
@@ -218,7 +306,20 @@ double PSurfaceCrack::fw(double a, double c, double W, double B)
 {
     return sqrt(1.0 / cos((M_PI * c / W / 2.0) * sqrt(a / B)));
 }
-
+/****************************************************************************************
+ * PSurfaceCrack::Mm
+ *
+ * Calculates the geometry correction factor for membrane loading.
+ *
+ * Combines:
+ *    - M1, M2 and M3 coefficients.
+ *    - Relative crack depth a/B.
+ *    - Geometrical correction g.
+ *    - Crack-front correction fteta.
+ *    - Finite-width correction fw.
+ *
+ * The result is used by the inherited stress-intensity calculations.
+ ****************************************************************************************/
 double PSurfaceCrack::Mm(double a, double c, double W, double B, const char direction)
 {
     double m1 = M1(a, c);
@@ -231,9 +332,16 @@ double PSurfaceCrack::Mm(double a, double c, double W, double B, const char dire
     return (m1 + m2 * a * a / (B * B) + m3 * pow(a, 4) / pow(B, 4)) * k * ft * f;
 }
 
-//////////////////////////////////////////////////////////////////////
-// H1, H2, H, G1, G2 correction factors
-//////////////////////////////////////////////////////////////////////
+/****************************************************************************************
+ * Geometry-dependent bending correction factors
+ *
+ * Implements H1, H2, G1 and G2 for semi-elliptical surface cracks.
+ *
+ * These functions depend on the crack aspect ratio and relative crack depth.
+ *
+ * H selects the appropriate correction according to the evaluated direction
+ * along the crack front.
+ ****************************************************************************************/
 
 double PSurfaceCrack::H1(double a, double c, double B)
 {
@@ -283,32 +391,33 @@ double PSurfaceCrack::Mb(double a, double c, double B, double W, const char dire
 }
 
 
-//////////////////////////////////////////////////////////////////////
-// Crack propagation loop
-//////////////////////////////////////////////////////////////////////
-
 /****************************************************************************************
- * PSurfaceCrack::propagateStep()
+ * PSurfaceCrack::propagateStep
  *
- * Performs one propagation step of 100 loading cycles for a
- * semi-elliptical surface crack.
+ * Performs one fatigue crack propagation increment of 100 loading cycles.
  *
- * The function:
- *    - Checks geometrical validity conditions.
- *    - Calculates stress intensity factors.
- *    - Checks the propagation threshold.
- *    - Calculates crack growth using Paris' law.
- *    - Updates the current crack dimensions and cycle count.
- *    - Checks critical dimensions and stress intensity factors.
+ * Calculation sequence:
+ *    1. Check the applicability of the surface crack geometry.
+ *    2. Calculate stress-intensity factor ranges for both crack directions.
+ *    3. Calculate the maximum stress-intensity factors.
+ *    4. Check whether the propagation threshold is exceeded.
+ *    5. Calculate effective stress-intensity factors.
+ *    6. Determine crack growth increments using Paris' law.
+ *    7. Update crack dimensions and accumulated loading cycles.
+ *    8. Check termination conditions.
  *
- * Returns:
+ * Possible results:
  *    Continue                  - Propagation may continue.
- *    InvalidConditions         - Geometry is outside validity limits.
- *    StressTooSmall            - Stress intensity range below threshold.
- *    CriticalDimensionsReached - Admissible dimensions reached.
- *    UnstablePropagation       - Critical stress intensity factor reached.
+ *    InvalidConditions         - Geometry is outside the supported validity limits.
+ *    StressTooSmall            - Stress-intensity range is below the threshold.
+ *    CriticalDimensionsReached - Admissible crack dimensions have been reached.
+ *    UnstablePropagation       - Critical fracture toughness has been reached.
  *
- * File handling, cancellation and UI updates are managed separately.
+ * Notes:
+ *    - This method performs only one propagation increment.
+ *    - The complete simulation loop is managed by PCrackSimulation.
+ *    - Output file handling, cancellation and UI notifications are managed
+ *      by the simulation controller.
  ****************************************************************************************/
 PropagationStepResult PSurfaceCrack::propagateStep()
 {
@@ -385,100 +494,3 @@ PropagationStepResult PSurfaceCrack::propagateStep()
     return result;
 }
 
-void PSurfaceCrack::propagate()
-{
-    double delta_KTh = DeltaKTh();
-
-    // Initialize current crack state
-    current_value.ai      = Get_axis_a();
-    current_value.ci      = Get_axis_c();
-    current_value.pi      = std::nullopt;
-    current_value.NrCycle = 0;
-
-    state         = SimulationState::Running;
-    stopRequested = false;
-
-    // Check output file validity
-    if (!output_file)
-    {
-        output_file.close();
-        endReason = EndReason::FileError;
-        return;
-    }
-
-    double Ka, Kc, KaMax, KcMax;
-
-    do
-    {
-        if (stopRequested.load())
-        {
-            endReason = EndReason::UserCanceled;
-            break;
-        }
-
-        // Check validity conditions
-        if (CrackPropCond::NoConditions == TestConditii(current_value.ai, current_value.ci, W, B))
-        {
-            output_file.close();
-            endReason = EndReason::InvalidConditions;
-            break;
-        }
-
-        // Compute stress intensity factors
-        Ka    = DeltaK(current_value.ai, current_value.ci, B, W, 'a',CrackPropCond::BendingMembrane);
-        KaMax = DeltaKmax(current_value.ai, current_value.ci, B, W, 'a',CrackPropCond::BendingMembrane);
-
-        Kc    = DeltaK(current_value.ai, current_value.ci, B, W, 'c',CrackPropCond::BendingMembrane);
-        KcMax = DeltaKmax(current_value.ai, current_value.ci, B, W, 'c',CrackPropCond::BendingMembrane);
-
-        // Check propagation threshold
-        if ((delta_KTh > Ka) || (delta_KTh > Kc))
-        {
-            output_file.close();
-            endReason = EndReason::StressToSmall;
-            break;
-        }
-
-        // Effective stress intensity factors
-        double Kaeff = Keff(Ka);
-        double Kceff = Keff(Kc);
-
-        // Crack growth increments
-        double da = material.Get_C() * pow(Kaeff, material.Get_M());
-        double dc = material.Get_C() * pow(Kceff, material.Get_M());
-
-        // Update crack dimensions
-        current_value.ai += (da * 100);
-        current_value.ci += (dc * 100);
-        current_value.NrCycle += 100;
-
-        current_value.Kai = KaMax;
-        current_value.Kci = KcMax;
-
-        // Save cycle data
-        current_value.Save(output_file);
-
-        // UI callback
-        if (uiCallback)
-            uiCallback(current_value, state, endReason);
-
-    }
-    while (!(current_value.ai >= Get_critic_value_a() ||
-             current_value.ci >= Get_critic_value_c() ||
-             KcMax >= Get_critic_value_K() ||
-             KaMax >= Get_critic_value_K()));
-
-    output_file.close();
-    state = SimulationState::Finished;
-
-    // Determine final end reason
-    if ((KcMax >= Get_critic_value_K()) || (KaMax >= Get_critic_value_K()))
-        endReason = EndReason::InstablePropagation;
-
-    if ((current_value.ai >= Get_critic_value_a()) ||
-        (current_value.ci >= Get_critic_value_c()))
-        endReason = EndReason::AdmisibleDimmensionReached;
-
-    if (uiCallback)
-        uiCallback(current_value, state, endReason);
-}
