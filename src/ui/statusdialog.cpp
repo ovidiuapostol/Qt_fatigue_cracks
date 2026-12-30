@@ -34,6 +34,7 @@
 #include "ui_statusdialog.h"
 #include <QAbstractButton>
 #include <QPushButton>
+#include <QDebug>
 
 /****************************************************************************************
 * StatusDialog
@@ -99,7 +100,39 @@ void StatusDialog::onCancelPressed()
         m_crack->stopRequested.store(true);
     }
 }
+void StatusDialog::setCrackType(const QString& name)
+{
+    ui->CrackType->setText(name);
+}
 
+void StatusDialog::setLigament(
+    const std::optional<double>& ligament)
+{
+    if (ligament.has_value())
+    {
+        ui->Ligament->setText(
+            QString::number(*ligament, 'f', 3)
+            );
+    }
+    else
+    {
+        ui->Ligament->setText("N/A");
+    }
+}
+
+void StatusDialog::setTransition(bool occurred, long int cycle)
+{
+    if (occurred)
+    {
+        ui->Transition->setText(
+            QString("Surface reached at cycle %1").arg(cycle)
+            );
+    }
+    else
+    {
+        ui->Transition->setText("Native");
+    }
+}
 /****************************************************************************************
 * updateValues
 * Updates the UI fields with the latest crack propagation values.
@@ -136,7 +169,21 @@ void StatusDialog::processState(SimulationState state, EndReason reason)
             ui->buttonBox->removeButton(cancelButton);
 
         // Add OK button
-        ui->buttonBox->addButton(QDialogButtonBox::Ok);
+        QPushButton* okButton = ui->buttonBox->addButton(QDialogButtonBox::Ok);
+        okButton->setMinimumWidth(80);
+        // Add Graphic button
+        graphicButton = ui->buttonBox->addButton("Graphic",QDialogButtonBox::ActionRole);
+        graphicButton->setMinimumWidth(85);
+        connect(graphicButton,&QPushButton::clicked,this,&StatusDialog::graphicRequested);
+
+        qDebug() << "OK button:"
+                 << ui->buttonBox->button(QDialogButtonBox::Ok);
+
+        qDebug() << "ButtonBox size:"
+                 << ui->buttonBox->size();
+
+        qDebug() << "ButtonBox buttons:"
+                 << ui->buttonBox->buttons().size();
 
         // Display the reason why the simulation ended
         ui->groupBox->setTitle(PFatigueCrack::endReasonToString(reason));

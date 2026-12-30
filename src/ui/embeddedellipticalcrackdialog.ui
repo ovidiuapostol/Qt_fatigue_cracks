@@ -70,7 +70,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>2e-10</string>
+     <string>1e-12</string>
     </property>
    </widget>
    <widget class="QLabel" name="label_7">
@@ -151,7 +151,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>Admissible a [mm]</string>
+     <string>Admissible 2a [mm]</string>
     </property>
    </widget>
    <widget class="QLabel" name="label_13">
@@ -180,7 +180,7 @@
      <string>KIC [N/(mm^1.5)]</string>
     </property>
    </widget>
-   <widget class="QLineEdit" name="adm_a">
+   <widget class="QLineEdit" name="adm_2a">
     <property name="geometry">
      <rect>
       <x>150</x>
@@ -190,7 +190,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>10</string>
+     <string>25</string>
     </property>
    </widget>
    <widget class="QLineEdit" name="adm_2c">
@@ -203,7 +203,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>21</string>
+     <string>40</string>
     </property>
    </widget>
    <widget class="QLineEdit" name="KIC">
@@ -216,7 +216,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>600</string>
+     <string>1000</string>
     </property>
    </widget>
   </widget>

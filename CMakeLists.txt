@@ -13,7 +13,7 @@ set(CMAKE_AUTOUIC_SEARCH_PATHS src src/ui src/resources)
 
 #find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets)
 #find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
-find_package(Qt5 REQUIRED COMPONENTS Widgets)
+find_package(Qt5 REQUIRED COMPONENTS Widgets Charts)
 
 include_directories(
     src
@@ -67,6 +67,9 @@ src/main.cpp
     src/core/psurfacecrack.cpp
     src/core/psurfacecrack.h
 
+    src/core/pcracksimulation.cpp
+    src/core/pcracksimulation.h
+
     src/core/types.h
 
     resources/resources.qrc
@@ -109,6 +112,10 @@ src/main.cpp
 
         add_executable(fatigue_cracks
             ${PROJECT_SOURCES}
+            src/core/pembeddedcrack.h src/core/pembeddedcrack.cpp
+            src/core/pplotwidget.h src/core/pplotwidget.cpp
+
+#            src/core/pcracksimulation.h src/core/pcracksimulation.cpp
 #            src/ui/embeddedellipticalcrackdialog.h src/ui/embeddedellipticalcrackdialog.cpp
 #            embeddedellipticalcrackdialog.h embeddedellipticalcrackdialog.cpp embeddedellipticalcrackdialog.ui
         )
@@ -118,7 +125,7 @@ src/main.cpp
 #-----------ovi commentEND--------------------
 
 #target_link_libraries(fatigue_cracks PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
-target_link_libraries(fatigue_cracks PRIVATE Qt5::Widgets)
+target_link_libraries(fatigue_cracks PRIVATE Qt5::Widgets Qt5::Charts)
 
 
 

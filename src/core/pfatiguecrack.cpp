@@ -26,7 +26,7 @@
  *      dependent stress intensity factor computation.
  *
  * License:
- *    Private engineering tool — not intended for external distribution.
+ *    Private — not intended for external distribution.
  ***************************************************************************************/
 
 #include "pfatiguecrack.h"
@@ -36,7 +36,7 @@
 #include <iostream>
 #include <fstream>
 #include <string.h>
-#include "types.h"
+//#include "types.h"
 
 //////////////////////////////////////////////////////////////////////
 // Construction / Destruction
@@ -138,12 +138,12 @@ const PLoading& PFatigueCrack::Get_loading() const { return loading; }
 
 // PValuesPerCycle constructors
 PFatigueCrack::PValuesPerCycle::PValuesPerCycle()
-    : ai(0), ci(0), Kai(0), Kci(0), NrCycle(0)
+    : ai(0), ci(0), pi(std::nullopt),Kai(0), Kci(0), NrCycle(0)
 {
 }
 
 PFatigueCrack::PValuesPerCycle::PValuesPerCycle(const PValuesPerCycle& values)
-    : ai(values.ai), ci(values.ci), Kai(values.Kai), Kci(values.Kci), NrCycle(values.NrCycle)
+    : ai(values.ai), ci(values.ci), pi(values.pi), Kai(values.Kai), Kci(values.Kci), NrCycle(values.NrCycle)
 {
 }
 
@@ -163,6 +163,87 @@ void PFatigueCrack::PValuesPerCycle::Save(std::fstream& file) const
 // Output file accessors
 std::fstream& PFatigueCrack::Get_output_file() { return output_file; }
 std::string PFatigueCrack::Get_output_file_name() { return output_file_name; }
+
+double PFatigueCrack::DeltaK(double a, double c, double B, double W, const char direction, CrackPropCond cond)
+{
+    double delta_bending  = 0;
+    double delta_membrane = 0;
+
+    switch (cond)
+    {
+    case CrackPropCond::Bending:
+        delta_bending  = loading.DeltaBendingStress();
+        delta_membrane = 0;
+        break;
+    case CrackPropCond::Membrane:
+        delta_bending = 0;
+        delta_membrane = loading.DeltaMembraneStress();
+        break;
+    case CrackPropCond::BendingMembrane:
+        delta_bending  = loading.DeltaBendingStress();
+        delta_membrane = loading.DeltaMembraneStress();
+        break;
+    }
+
+    double delta_K = delta_membrane * Mm(a, c, W, B, direction) +
+                     delta_bending  * Mb(a, c, B, W, direction);
+
+    return delta_K * sqrt(M_PI * a) / fi(a, c);
+}
+
+double PFatigueCrack::DeltaKmax(double a, double c, double B, double W, const char direction, CrackPropCond cond)
+{
+
+    double bending_max  = 0;
+    double membrane_max = 0;
+
+    switch (cond)
+    {
+    case CrackPropCond::Bending:
+        bending_max  = loading.Get_bending_max();
+        membrane_max = 0;
+        break;
+    case CrackPropCond::Membrane:
+        bending_max = 0;
+        membrane_max = loading.Get_membrane_max();
+        break;
+    case CrackPropCond::BendingMembrane:
+        bending_max  = loading.Get_bending_max();
+        membrane_max = loading.Get_membrane_max();
+        break;
+    }
+
+    double delta_Kmax = membrane_max * Mm(a, c, W, B, direction) +
+                        bending_max  * Mb(a, c, B, W, direction);
+
+    return delta_Kmax * sqrt(M_PI * a) / fi(a, c);
+}
+
+
+//////////////////////////////////////////////////////////////////////
+// Threshold ΔK and effective stress intensity factor
+//////////////////////////////////////////////////////////////////////
+double PFatigueCrack::DeltaKTh()
+{
+    double ro = loading.SkewCoefficient();
+
+    if (ro > 0.5)
+        return 63.0;
+    if (ro >= 0.0)
+        return 170.0 - 214.0 * ro;
+    return 170.0;
+}
+
+double PFatigueCrack::Keff(double K)
+{
+    double ro        = loading.SkewCoefficient();
+    double delta_Kth = DeltaKTh();
+
+    if (K > (delta_Kth / ro))
+        return K;
+    else
+        return (K - delta_Kth) / (1 - ro);
+}
 
 /***************************************************************************/
 /******* Mathematical computations (geometry-dependent) ********************/

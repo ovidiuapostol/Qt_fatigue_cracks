@@ -27,7 +27,7 @@
  *      geometry and stress intensity factor computation.
  *
  * License:
- *    Private engineering tool — not intended for external distribution.
+ *    Private — not intended for external distribution.
  ***************************************************************************************/
 
 #ifndef PFATIGUECRACK_H
@@ -35,6 +35,7 @@
 
 #include "pmaterial.h"
 #include "ploading.h"
+#include "types.h"
 #include <math.h>
 #include <iostream>
 #include <fstream>
@@ -45,6 +46,7 @@
 #include <mutex>
 #include <functional>
 #include <qstring.h>
+#include <optional>
 
 /****************************************************************************************
  * PFatigueCrack
@@ -78,6 +80,8 @@ public:
         double Kai;       // stress intensity factor in minor axis direction
         double Kci;       // stress intensity factor in major axis direction
         long int NrCycle; // current number of cycles
+
+        std::optional<double> pi; //curent vbalue of the ligament. Used only for embedded crack
     };
 
     // Current crack state
@@ -161,8 +165,8 @@ public:
     ****************************************************************************************/
 
     virtual double fi(double a, double c); // complete elliptic integral (PD 6493:1991)
-
-    virtual bool   TestConditii(double a, double c, double W, double B) = 0;
+    virtual void initializeCurrentGeometry() = 0;
+    virtual CrackPropCond TestConditii(double a, double c, double W, double B) = 0;
     virtual double M1(double a, double c) = 0;
     virtual double M2(double a, double c) = 0;
     virtual double M3(double a, double c) = 0;
@@ -176,8 +180,13 @@ public:
     virtual double H2(double a, double c, double B) = 0;
     virtual double H(double a, double c, double B, const char direction) = 0;
     virtual double Mb(double a, double c, double B, double W, const char direction) = 0;
-    virtual double DeltaK(double a, double c, double B, double W, const char direction) = 0;
-    virtual double DeltaKmax(double a, double c, double B, double W, const char direction) = 0;
+    virtual double DeltaK(double a, double c, double B, double W, const char direction, CrackPropCond cond);
+    virtual double DeltaKmax(double a, double c, double B, double W, const char direction, CrackPropCond cond);
+    virtual double DeltaKTh();               // threshold ΔK
+    virtual double Keff(double K);           // effective stress intensity factor
+
+    virtual PropagationStepResult propagateStep() = 0;
+    virtual void propagate() = 0;
 
 protected:
 

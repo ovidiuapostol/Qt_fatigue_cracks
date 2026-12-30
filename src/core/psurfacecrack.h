@@ -63,7 +63,9 @@ public:
     * Stress intensity factor components
     * Geometry‑dependent functions
     ***********************************************/
-    virtual bool   TestConditii(double a, double c, double W, double B);
+    virtual CrackPropCond   TestConditii(double a, double c, double W, double B);
+    virtual bool TestSurfaceConditions(double a, double c, double W, double B);
+    virtual void initializeCurrentGeometry();
     virtual double M1(double a, double c);
     virtual double M2(double a, double c);
     virtual double M3(double a, double c);
@@ -79,17 +81,14 @@ public:
     virtual double Mb(double a, double c, double B, double W, const char direction);
 
     /***********************************************
-    * Stress intensity factor calculations
+    * Stress intensity factor calculations inherited from base clas
     ***********************************************/
-    virtual double DeltaK(double a, double c, double B, double W, const char direction);
-    virtual double DeltaKmax(double a, double c, double B, double W, const char direction);
-    virtual double DeltaKTh();               // threshold ΔK
-    virtual double Keff(double K);           // effective stress intensity factor
 
     /***********************************************
     * Crack propagation
     ***********************************************/
-    virtual void propagate();
+    PropagationStepResult propagateStep() override;
+    virtual void propagate() override;
 
 private:
     double B;   // plate thickness [mm]

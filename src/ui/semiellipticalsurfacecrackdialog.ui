@@ -96,7 +96,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>3</string>
+     <string>2</string>
     </property>
    </widget>
   </widget>
@@ -190,7 +190,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>10</string>
+     <string>25</string>
     </property>
    </widget>
    <widget class="QLineEdit" name="adm_2c">
@@ -203,7 +203,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>21</string>
+     <string>50</string>
     </property>
    </widget>
    <widget class="QLineEdit" name="KIC">
@@ -424,7 +424,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>150</string>
+     <string>50</string>
     </property>
    </widget>
    <widget class="QLineEdit" name="min_bend">

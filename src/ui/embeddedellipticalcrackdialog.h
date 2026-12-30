@@ -33,6 +33,7 @@
 #define EMBEDDEDELLIPTICALCRACKDIALOG_H
 
 #include <QDialog>
+#include "pembeddedcrack.h"
 
 namespace Ui {
 class EmbeddedEllipticalCrackDialog;
@@ -46,6 +47,38 @@ public:
     explicit EmbeddedEllipticalCrackDialog(QWidget *parent = nullptr);
     ~EmbeddedEllipticalCrackDialog();
 
+    // Geometry getters
+    double MinorAxis2A() const;      // small axis "2a"
+    double MajorAxis2C() const;      // large axis "2c"
+
+    // Plate dimensions
+    double PlateThickness() const;   // plate thickness B
+    double PlateWidth() const;       // plate width W
+    double Ligament() const;         //embedded "depth" of the crack
+
+    // Loading values
+    double MembraneMin() const;
+    double MembraneMax() const;
+    double BendingMin() const;
+    double BendingMax() const;
+
+    // Admissible crack limits
+    double AdmissibleA() const;
+    double AdmissibleC() const;
+
+    // Critical stress intensity factor
+    double CriticalKI() const;
+
+    // Material constants (Paris law)
+    double MaterialC() const;
+    double MaterialM() const;
+
+    // Crack instance configured when dialog is accepted
+    PEmbeddedCrack crack;
+
+public slots:
+    // Slot triggered when the user presses OK; transfers UI values into 'crack'
+    void onAccepted();
 private:
     Ui::EmbeddedEllipticalCrackDialog *ui;
 };

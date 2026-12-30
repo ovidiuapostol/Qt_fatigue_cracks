@@ -25,7 +25,7 @@ enum class EndReason {
     InstablePropagation,               //KI (stress intensity factor) has reached critical value. When
                                        //this value is reached, the crack does not grow anymore via fatigue cycles
                                        //but just "suddenly" grow and produce fracture
-    InvalidConditions,                 //the algorithm is naot valid for the current geometrical configuration
+    InvalidConditions,                 //the algorithm is not valid for the current geometrical configuration
     StressToSmall,                     //crack does not propagate under this stresses
     FileError,                         //the results file can not be open
     Unknown
@@ -36,6 +36,29 @@ enum class SimulationState {
     Running,                            //propagate function is running"
     Finished                            //one of the EndReasons from above (except Unknown) was reached/set, and the propagation loop
                                         //was left/finished
+};
+
+enum class CrackPropCond {
+    Bending,                            //Geometry and loading correspond to bending conditions
+    Membrane,                           //Geometry and loading correspond to membrane conditions
+    BendingMembrane,                    //Geometry and loading correspond to boths: membrane and bending conditions
+    SmallLoadings,                      //crack does not propagte because of small loadings
+    NoConditions                        //crack does not propagate under current conditions
+};
+
+enum class CrackType {
+    Surface,
+    Embeded
+};
+
+enum class PropagationStepResult
+{
+    Continue,
+    InvalidConditions,
+    StressTooSmall,
+    CriticalDimensionsReached,
+    UnstablePropagation,
+    SurfaceReached
 };
 
 #endif // TYPES_H

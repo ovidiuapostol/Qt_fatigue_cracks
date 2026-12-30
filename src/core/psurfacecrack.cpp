@@ -112,12 +112,16 @@ double PSurfaceCrack::Get_plate_width() const
 {
     return W;
 }
-
+void PSurfaceCrack::initializeCurrentGeometry()
+{
+    current_value.ai = Get_axis_a();
+    current_value.ci = Get_axis_c();
+    current_value.pi = std::nullopt;
+}
 //////////////////////////////////////////////////////////////////////
 // Validity conditions for surface crack geometry
 //////////////////////////////////////////////////////////////////////
-
-bool PSurfaceCrack::TestConditii(double a, double c, double W, double B)
+bool PSurfaceCrack::TestSurfaceConditions(double a, double c, double W, double B)
 {
     double a_over_c_ratio = a / c;
     double a_over_B_ratio = a / B;
@@ -129,8 +133,8 @@ bool PSurfaceCrack::TestConditii(double a, double c, double W, double B)
     if ((c / W) >= 0.5)
         return false;
 
-    // Invalid a/c ratio
-    if ((a_over_c_ratio < 0.0) && (a_over_c_ratio > 1.0))
+    // Invalid a/c ratio       &&
+    if ((a_over_c_ratio < 0.0) || (a_over_c_ratio > 1.0))
         return false;
 
     // Region 1: small a/c ratio
@@ -139,6 +143,18 @@ bool PSurfaceCrack::TestConditii(double a, double c, double W, double B)
 
     // Region 2: general case
     return (a_over_B_ratio < second_comparison_coeficient);
+}
+
+CrackPropCond PSurfaceCrack::TestConditii(double a, double c, double W, double B)
+{
+    CrackPropCond result = CrackPropCond::NoConditions;
+
+    if (TestSurfaceConditions(a,c, W,B))
+    {
+        result = CrackPropCond::BendingMembrane;
+    }
+
+    return result;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -266,60 +282,109 @@ double PSurfaceCrack::Mb(double a, double c, double B, double W, const char dire
     return Mm(a, c, W, B, direction) * H(a, c, B, direction);
 }
 
-//////////////////////////////////////////////////////////////////////
-// ΔK and ΔKmax calculations
-//////////////////////////////////////////////////////////////////////
-
-double PSurfaceCrack::DeltaK(double a, double c, double B, double W, const char direction)
-{
-    double delta_bending  = loading.DeltaBendingStress();
-    double delta_membrane = loading.DeltaMembraneStress();
-
-    double delta_K = delta_membrane * Mm(a, c, W, B, direction) +
-                     delta_bending  * Mb(a, c, B, W, direction);
-
-    return delta_K * sqrt(M_PI * a) / fi(a, c);
-}
-
-double PSurfaceCrack::DeltaKmax(double a, double c, double B, double W, const char direction)
-{
-    double bending_max  = loading.Get_bending_max();
-    double membrane_max = loading.Get_membrane_max();
-
-    double delta_Kmax = membrane_max * Mm(a, c, W, B, direction) +
-                        bending_max  * Mb(a, c, B, W, direction);
-
-    return delta_Kmax * sqrt(M_PI * a) / fi(a, c);
-}
-
-//////////////////////////////////////////////////////////////////////
-// Threshold ΔK and effective stress intensity factor
-//////////////////////////////////////////////////////////////////////
-double PSurfaceCrack::DeltaKTh()
-{
-    double ro = loading.SkewCoefficient();
-
-    if (ro > 0.5)
-        return 63.0;
-    if (ro >= 0.0)
-        return 170.0 - 214.0 * ro;
-    return 170.0;
-}
-
-double PSurfaceCrack::Keff(double K)
-{
-    double ro        = loading.SkewCoefficient();
-    double delta_Kth = DeltaKTh();
-
-    if (K > (delta_Kth / ro))
-        return K;
-    else
-        return (K - delta_Kth) / (1 - ro);
-}
 
 //////////////////////////////////////////////////////////////////////
 // Crack propagation loop
 //////////////////////////////////////////////////////////////////////
+
+/****************************************************************************************
+ * PSurfaceCrack::propagateStep()
+ *
+ * Performs one propagation step of 100 loading cycles for a
+ * semi-elliptical surface crack.
+ *
+ * The function:
+ *    - Checks geometrical validity conditions.
+ *    - Calculates stress intensity factors.
+ *    - Checks the propagation threshold.
+ *    - Calculates crack growth using Paris' law.
+ *    - Updates the current crack dimensions and cycle count.
+ *    - Checks critical dimensions and stress intensity factors.
+ *
+ * Returns:
+ *    Continue                  - Propagation may continue.
+ *    InvalidConditions         - Geometry is outside validity limits.
+ *    StressTooSmall            - Stress intensity range below threshold.
+ *    CriticalDimensionsReached - Admissible dimensions reached.
+ *    UnstablePropagation       - Critical stress intensity factor reached.
+ *
+ * File handling, cancellation and UI updates are managed separately.
+ ****************************************************************************************/
+PropagationStepResult PSurfaceCrack::propagateStep()
+{
+    PropagationStepResult result = PropagationStepResult::Continue;
+
+    // Determine applicable propagation conditions
+    const CrackPropCond conditions = TestConditii(current_value.ai, current_value.ci, W, B);
+
+    if (conditions == CrackPropCond::NoConditions)
+    {
+        result = PropagationStepResult::InvalidConditions;
+    }
+    else
+    {
+        const double a = current_value.ai;
+        const double c = current_value.ci;
+
+        // Calculate stress intensity factors
+        const double Ka =
+            DeltaK(a, c, B, W, 'a', conditions);
+
+        const double Kc =
+            DeltaK(a, c, B, W, 'c', conditions);
+
+        const double KaMax =
+            DeltaKmax(a, c, B, W, 'a', conditions);
+
+        const double KcMax =
+            DeltaKmax(a, c, B, W, 'c', conditions);
+
+        // Check propagation threshold
+        const double delta_KTh = DeltaKTh();
+
+        if ((Ka < delta_KTh) || (Kc < delta_KTh))
+        {
+            result = PropagationStepResult::StressTooSmall;
+        }
+        else
+        {
+            // Calculate effective stress intensity factors
+            const double Kaeff = Keff(Ka);
+            const double Kceff = Keff(Kc);
+
+            // Calculate crack growth increments using Paris' law
+            const double da =
+                material.Get_C() * pow(Kaeff, material.Get_M());
+
+            const double dc =
+                material.Get_C() * pow(Kceff, material.Get_M());
+
+            // Update crack geometry after 100 cycles
+            current_value.ai += da * 100.0;
+            current_value.ci += dc * 100.0;
+            current_value.NrCycle += 100;
+
+            // Store maximum stress intensity factors
+            current_value.Kai = KaMax;
+            current_value.Kci = KcMax;
+
+            // Check termination conditions
+            if ((KaMax >= Get_critic_value_K()) ||
+                (KcMax >= Get_critic_value_K()))
+            {
+                result = PropagationStepResult::UnstablePropagation;
+            }
+            else if ((current_value.ai >= Get_critic_value_a()) ||
+                     (current_value.ci >= Get_critic_value_c()))
+            {
+                result = PropagationStepResult::CriticalDimensionsReached;
+            }
+        }
+    }
+
+    return result;
+}
+
 void PSurfaceCrack::propagate()
 {
     double delta_KTh = DeltaKTh();
@@ -327,6 +392,7 @@ void PSurfaceCrack::propagate()
     // Initialize current crack state
     current_value.ai      = Get_axis_a();
     current_value.ci      = Get_axis_c();
+    current_value.pi      = std::nullopt;
     current_value.NrCycle = 0;
 
     state         = SimulationState::Running;
@@ -351,7 +417,7 @@ void PSurfaceCrack::propagate()
         }
 
         // Check validity conditions
-        if (!TestConditii(current_value.ai, current_value.ci, W, B))
+        if (CrackPropCond::NoConditions == TestConditii(current_value.ai, current_value.ci, W, B))
         {
             output_file.close();
             endReason = EndReason::InvalidConditions;
@@ -359,11 +425,11 @@ void PSurfaceCrack::propagate()
         }
 
         // Compute stress intensity factors
-        Ka    = DeltaK(current_value.ai, current_value.ci, B, W, 'a');
-        KaMax = DeltaKmax(current_value.ai, current_value.ci, B, W, 'a');
+        Ka    = DeltaK(current_value.ai, current_value.ci, B, W, 'a',CrackPropCond::BendingMembrane);
+        KaMax = DeltaKmax(current_value.ai, current_value.ci, B, W, 'a',CrackPropCond::BendingMembrane);
 
-        Kc    = DeltaK(current_value.ai, current_value.ci, B, W, 'c');
-        KcMax = DeltaKmax(current_value.ai, current_value.ci, B, W, 'c');
+        Kc    = DeltaK(current_value.ai, current_value.ci, B, W, 'c',CrackPropCond::BendingMembrane);
+        KcMax = DeltaKmax(current_value.ai, current_value.ci, B, W, 'c',CrackPropCond::BendingMembrane);
 
         // Check propagation threshold
         if ((delta_KTh > Ka) || (delta_KTh > Kc))

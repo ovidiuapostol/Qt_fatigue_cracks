@@ -26,6 +26,7 @@
 #include "mainwindow.h"
 #include "semiellipticalsurfacecrackdialog.h"
 #include "embeddedellipticalcrackdialog.h"
+#include "pcracksimulation.h"
 #include "./ui_embeddedellipticalcrackdialog.h"
 #include "statusdialog.h"
 #include "./ui_semiellipticalsurfacecrackdialog.h"
@@ -33,6 +34,12 @@
 #include "./ui_mainwindow.h"
 #include <QMessageBox>
 #include <thread>
+#include "pplotwidget.h"
+#include <QGuiApplication>
+#include <QScreen>
+#include <QRect>
+#include <QDebug>
+#include <QMenuBar>
 
 /****************************************************************************************
  * Constructor
@@ -75,6 +82,7 @@ MainWindow::MainWindow(QWidget *parent)
 void MainWindow::onSemiEllipticalSurfaceCrack()
 {
     SemiEllipticalSurfaceCrackDialog dlg(this);
+    PCrackSimulation simulation(dlg.crack);
 
     // User pressed OK → start simulation
     if (dlg.exec() == QDialog::Accepted)
@@ -91,7 +99,11 @@ void MainWindow::onSemiEllipticalSurfaceCrack()
                 EndReason& reason)
         {
             // Update live values
+            status->setCrackType(simulation.crackName());
             status->updateValues(v.NrCycle, v.ai, v.ci, v.Kai, v.Kci);
+            status->setLigament(v.pi);
+            status->setTransition(simulation.hasReachedSurface(),simulation.getSurfaceReachedCycle());
+
             status->processState(state, reason);
 
             // When finished → close live window and show final modal dialog
@@ -101,9 +113,57 @@ void MainWindow::onSemiEllipticalSurfaceCrack()
 
                 StatusDialog* modal = new StatusDialog(this);
                 modal->setCrack(&dlg.crack);
-                modal->updateValues(v.NrCycle, v.ai, v.ci, v.Kai, v.Kci);
+                modal->updateValues(
+                    v.NrCycle, v.ai, v.ci, v.Kai, v.Kci
+                    );
+                modal->setCrackType(simulation.crackName());
+                modal->setLigament(v.pi);
+
+                modal->setTransition(
+                    simulation.hasReachedSurface(),
+                    simulation.getSurfaceReachedCycle()
+                    );
                 modal->processState(state, reason);
                 modal->setModal(true);
+                // Prepare simulation summary
+                PPlotSummary summary;
+
+                summary.initialCrack = dlg.crack.crackName();
+                summary.finalCrack = simulation.crackName();
+
+                summary.endReason =
+                    PFatigueCrack::endReasonToString(
+                        dlg.crack.endReason
+                        );
+
+                summary.surfaceReached =
+                    simulation.hasReachedSurface();
+
+                summary.cyclesToSurface =
+                    simulation.getSurfaceReachedCycle();
+
+                summary.totalCycles =
+                    dlg.crack.current_value.NrCycle;
+
+                auto history = simulation.getPropagationHistory();
+
+                const double plateThickness = dlg.PlateThickness();
+                connect(
+                    modal,
+                    &StatusDialog::graphicRequested,
+
+                    [this, history,plateThickness, summary]
+                    {
+
+                        auto* plot = new PPlotWidget(
+                            history,
+                            plateThickness,
+                            summary
+                            );
+                        plot->setAttribute(Qt::WA_DeleteOnClose);
+                        plot->show();
+                    }
+                    );
                 modal->exec();
             }
 
@@ -112,7 +172,8 @@ void MainWindow::onSemiEllipticalSurfaceCrack()
         };
 
         // Run the crack propagation simulation
-        dlg.crack.propagate();
+        //dlg.crack.propagate();
+        simulation.propagate();
     }
 }
 
@@ -123,14 +184,88 @@ void MainWindow::onSemiEllipticalSurfaceCrack()
 void MainWindow::onEllipticalEmbeddedCrack()
 {
     EmbeddedEllipticalCrackDialog dlg(this);
+    PCrackSimulation simulation(dlg.crack);
 
     if (dlg.exec() == QDialog::Accepted)
     {
-        QMessageBox::information(
-            this,
-            "Embedded Crack",
-            "Simulation for Embedded crack is not added yet!!"
-            );
+        StatusDialog* status = new StatusDialog(this);
+        status->setCrack(&dlg.crack);
+        status->show();
+
+        dlg.crack.uiCallback =
+            [&](const PFatigueCrack::PValuesPerCycle& v,
+                const SimulationState& state,
+                EndReason& reason)
+        {
+            status->updateValues(v.NrCycle, v.ai, v.ci, v.Kai, v.Kci);
+            status->setCrackType(simulation.crackName());
+            status->setLigament(v.pi);
+            status->setTransition(simulation.hasReachedSurface(),simulation.getSurfaceReachedCycle());
+
+
+            status->processState(state, reason);
+
+            if (state == SimulationState::Finished)
+            {
+                status->close();
+                auto* modal = new StatusDialog (this);
+                modal->setCrack(&dlg.crack);
+                modal->updateValues(v.NrCycle, v.ai, v.ci, v.Kai, v.Kci);
+                modal->setCrackType(simulation.crackName());
+                modal->setLigament(v.pi);
+
+                modal->setTransition(simulation.hasReachedSurface(),simulation.getSurfaceReachedCycle());
+                modal->processState(state, reason);
+                modal->setModal(false);
+
+                // Prepare simulation summary
+                PPlotSummary summary;
+
+                summary.initialCrack = dlg.crack.crackName();
+                summary.finalCrack = simulation.crackName();
+
+                summary.endReason =
+                    PFatigueCrack::endReasonToString(
+                        dlg.crack.endReason
+                        );
+
+                summary.surfaceReached =
+                    simulation.hasReachedSurface();
+
+                summary.cyclesToSurface =
+                    simulation.getSurfaceReachedCycle();
+
+                summary.totalCycles =
+                    dlg.crack.current_value.NrCycle;
+
+                auto history = simulation.getPropagationHistory();
+
+                const double plateThickness = dlg.PlateThickness();
+                connect(
+                    modal,
+                    &StatusDialog::graphicRequested,
+
+                    [this, history,plateThickness, summary]
+                    {
+                        qDebug() << "Graphic requested in MainWindow";
+                        // Prepare simulation summary
+
+                        auto* plot = new PPlotWidget(
+                            history,
+                            plateThickness,
+                            summary
+                            );
+                        plot->setAttribute(Qt::WA_DeleteOnClose);
+                        plot->show();
+                    }
+                    );
+                modal->show();
+            }
+
+            QApplication::processEvents();
+        };
+
+        simulation.propagate();
     }
 }
 

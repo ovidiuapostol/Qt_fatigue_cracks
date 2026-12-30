@@ -27,6 +27,7 @@
 #define STATUSDIALOG_H
 
 #include <QDialog>
+#include <optional>
 #include "pfatiguecrack.h"
 
 namespace Ui {
@@ -46,13 +47,21 @@ class StatusDialog;
 class StatusDialog : public QDialog
 {
     Q_OBJECT
-
+signals:
+    void graphicRequested();
 public:
     explicit StatusDialog(QWidget *parent = nullptr);
     ~StatusDialog();
 
     // Assign the crack object whose values will be displayed in the dialog
     void setCrack(PFatigueCrack* crack);
+
+    void setCrackType(const QString& name);
+
+    void setLigament(const std::optional<double>&ligament);
+
+    void setTransition(bool occured, long int cycle);
+
 
     // Update displayed numerical values (cycle count, crack dimensions, stress intensity factor)
     void updateValues(long cycle,
@@ -69,9 +78,10 @@ private slots:
     void onCancelPressed();
 
 private:
-    Ui::StatusDialog *ui;              // auto‑generated UI elements
-    PFatigueCrack* m_crack = nullptr;  // crack being monitored
-    bool m_modal_dialog = false;       // tracks whether dialog has switched to final modal state
+    Ui::StatusDialog *ui;                   // auto‑generated UI elements
+    PFatigueCrack* m_crack = nullptr;       // crack being monitored
+    bool m_modal_dialog = false;            // tracks whether dialog has switched to final modal state
+    QPushButton* graphicButton = nullptr;   //when simulation is finished a "graphic" button will be displayed
 };
 
 #endif // STATUSDIALOG_H
